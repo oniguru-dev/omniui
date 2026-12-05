@@ -29,7 +29,7 @@ const BUNDLE = typeof __bundle__ !== "undefined"
   ? __bundle__ : process.env.NODE_ENV === "bundle";
 
 const VERSION = typeof __version__ !== "undefined" ? __version__ : (() => { try {
-  return JSON.parse(readFileSync(join(PKG_DIR, 'package.json'), 'utf-8').version;
+  return JSON.parse(readFileSync(join(PKG_DIR, 'package.json'), 'utf-8')).version;
 } catch { return '.Indev' }; })();
 
 export async function main() {
