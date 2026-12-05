@@ -9,6 +9,7 @@ import { red, yellow, green } from "colorette";
 
 import { pkgRoot, srcRoot } from '../libs/paths';
 import { getConfig } from '../libs/config';
+import pkg from '../package.json';
 
 // plugins
 import { plugin as router } from '../plugins/router.plugin';
@@ -79,7 +80,9 @@ try {
   const server = await Bun.build({
     entrypoints: [join(srcRoot, 'server.ts')], outdir: join(cwd, 'dist/src'),
     minify: { whitespace: true, syntax: true }, target: 'bun', format: 'esm',
-    packages: 'external', sourcemap: 'linked', define: { "__bundle__": "true" },
+    packages: 'external', sourcemap: 'linked',
+
+    define: { "__bundle__": "true", "__version__": JSON.stringify(pkg.version), },
   })
 
   if (!server.success) throw new AggregateError(
