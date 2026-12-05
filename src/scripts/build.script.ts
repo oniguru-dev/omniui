@@ -78,8 +78,8 @@ try {
 
   const server = await Bun.build({
     entrypoints: [join(srcRoot, 'server.ts')], outdir: join(cwd, 'dist/src'),
-    minify: { whitespace: true, syntax: true }, target: 'bun', format: 'cjs',
-    define: { "__bundle__": "true" },
+    minify: { whitespace: true, syntax: true }, target: 'bun', format: 'esm',
+    packages: 'external', sourcemap: 'linked', define: { "__bundle__": "true" },
   })
 
   if (!server.success) throw new AggregateError(
