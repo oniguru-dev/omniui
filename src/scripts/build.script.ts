@@ -9,7 +9,7 @@ import { red, yellow, green } from "colorette";
 
 import { pkgRoot, srcRoot } from '../libs/paths';
 import { getConfig } from '../libs/config';
-import pkg from '../package.json';
+import pkg from '../../package.json';
 
 // plugins
 import { plugin as router } from '../plugins/router.plugin';
