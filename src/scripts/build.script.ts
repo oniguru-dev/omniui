@@ -203,4 +203,5 @@ try {
   console.log(green(`✔ Build completed in ${elapsedMs.toFixed(2)}ms`));
 } catch (err) {
   console.error(red("❌ Build failed:"), err);
+  process.exit(1);
 }

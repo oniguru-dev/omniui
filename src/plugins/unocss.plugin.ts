@@ -26,24 +26,27 @@ async function getConfig() {
 const root = projectRoot();
 const config = await getConfig();
 const generator = await createGenerator(config);
-let cache: Promise<string> | null = null;
 
-function compile() {
-  if (cache) return cache; cache = (async () => {
-    const globs = [
-      new Bun.Glob('app/**/*.{html,tsx,jsx,js,ts}'),
-      new Bun.Glob('public/components/**/*.{html,tsx,jsx,js,ts}')
-    ];
+async function compile(): Promise<{
+  css: string; files: string[]
+}> {
+  const globs = [
+    new Bun.Glob('app/**/*.{html,tsx,jsx,js,ts}'),
+    new Bun.Glob('public/components/**/*.{html,tsx,jsx,js,ts}')
+  ];
 
-    let sources = '';
-    for (const glob of globs) {
-      for await (const file of glob.scan({ cwd: root }))
-        sources += await Bun.file(join(root, file)).text() + '\n';
+  let sources = '';
+  const files: string[] = [];
+
+  for (const glob of globs) {
+    for await (const file of glob.scan({ cwd: root })) {
+      const path = join(root, file); files.push(path);
+      sources += await Bun.file(path).text() + '\n';
     }
+  }
 
-    const { css } = await generator.generate(sources);
-    setTimeout(() => { cache = null }, 50); return css || '';
-  })(); return cache;
+  const { css } = await generator.generate(sources);
+  return { css: css || '', files };
 }
 
 function minify(str: string) { return str
@@ -60,14 +63,18 @@ export const plugin: BunPlugin = {
     });
 
     build.onLoad({ filter: /.*/, namespace: 'unocss' }, async () => {
-      const css = transform({
+      const { css, files } = await compile();
+      const styles = transform({
         filename: 'virtual:uno.css', minify: !isDev,
-        code: new Uint8Array(Buffer.from( await compile() )),
+        code: new Uint8Array(Buffer.from(css)),
       })?.code?.toString() || '';
 
-      return { contents: minify(`
+      return {
+        watchFiles: isDev
+          ? files : undefined,
+        contents: minify(`
 if (typeof document !== 'undefined') {
-  const css = ${JSON.stringify(css)};
+  const css = ${JSON.stringify(styles)};
 
   if (document.adoptedStyleSheets) {
     let sheet = window.__unocss;

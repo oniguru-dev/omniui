@@ -25,6 +25,8 @@ const PKG_DIR = pkgRoot();
 const ROOT = projectRoot();
 
 declare const __bundle__: boolean | undefined;
+declare const __version__: string | undefined;
+
 const BUNDLE = typeof __bundle__ !== "undefined"
   ? __bundle__ : process.env.NODE_ENV === "bundle";
 
