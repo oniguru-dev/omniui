@@ -84,7 +84,16 @@ export async function main() {
 
   // Error Boundary
 
-  .onError(({ code, error, set }) => {
+  .onError(async ({ code, error, set, request }) => {
+    if (code === 'NOT_FOUND' && !BUNDLE) {
+      const pathname = decodeURIComponent(new URL(request.url).pathname);
+
+      if (!pathname.includes('..')) {
+        const file = Bun.file(join(ROOT, 'public', pathname));
+        if (await file.exists()) return new Response(file);
+      }
+    }
+
     if (code === 'INTERNAL_SERVER_ERROR') {
       set.status = 500;
       if (!BUNDLE) console.error('[Server]', error);
@@ -171,8 +180,8 @@ export async function main() {
   let opts;
 
   opts = {
-    assets: join(ROOT, 'public'), prefix: '', maxAge: BUNDLE ? 31536000 : 0,
-    directive: BUNDLE ? 'must-revalidate' : 'no-cache', alwaysStatic: BUNDLE
+    assets: join(ROOT, 'public'), prefix: '', maxAge: 31536000,
+    directive: 'must-revalidate', alwaysStatic: true
   } as const;
 
   app.use(!BUNDLE

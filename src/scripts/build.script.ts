@@ -7,6 +7,9 @@ import fs from "node:fs/promises";
 import { join } from "node:path";
 import { red, yellow, green } from "colorette";
 
+import sharp from "sharp";
+import { optimise } from "@oxvg/napi";
+
 import { pkgRoot, srcRoot } from '../libs/paths';
 import { getConfig } from '../libs/config';
 import pkg from '../../package.json';
@@ -19,6 +22,9 @@ import { plugin as unocss } from '../plugins/unocss.plugin';
 
 import { newSitemap } from "../libs/sitemap";
 import { newRobots } from "../libs/robots";
+import { newRSS } from "../libs/rss";
+import { newPWA } from "../libs/pwa";
+import { generateRouteTypes } from "../libs/typegen";
 
 const cwd = process.cwd();
 const PKG_DIR = pkgRoot();
@@ -29,11 +35,13 @@ const argv = Bun.argv.slice(2);
 const idx = argv.findIndex(x => x === "--ignore" || x === "-i");
 const args = (idx !== -1 ? argv[idx + 1] ?? "" : "").toLowerCase();
 
-const doOxiPNG    = !args.includes("png");
-const doRustImage = !args.includes("jpeg") && !args.includes("webp");
-const doGIFski    = !args.includes("gif");
-const doVideo     = !args.includes("video");
-const doAudio     = !args.includes("audio");
+const hasNone = (...types: string[]) => !types.some(t => args.includes(t));
+
+const doImage   = hasNone("png", "jpeg");
+const doGraph   = hasNone("webp", "svg");
+const doAnimate = hasNone("gif", "apng", "avif");
+const doVideo   = hasNone("video");
+const doAudio   = hasNone("audio");
 
 const BIN_DIR = join(PKG_DIR, 'bin');
 
@@ -46,7 +54,7 @@ async function resolveBinary(name: string): Promise<string | null> {
     try { await fs.access(path); return path; } catch {}
   }
 
-  return null;
+  return Bun.which(name);
 }
 
 const missing = new Set<string>();
@@ -104,31 +112,38 @@ try {
   const tmp = join(cwd, "dist/tmp");
   await fs.mkdir(tmp, { recursive: true });
 
-  if (doOxiPNG) {
-    const bin = await requireBinary("oxipng"); if (bin) { try {
-      await Bun.spawn([bin, "-o", "0", "-s", "-r", assets], io).exited;
-    } catch {} }
-  }
+  try {
+    if (doImage) {
+      for await (const file of new Bun.Glob(`${assets}/**/*.png`).scan()) {
+        const buf = await sharp(file).png({ compressionLevel: 9, palette: true }).toBuffer();
+        await Bun.write(file, buf);
+      };
 
-  if (doRustImage) {
-    const bin = await requireBinary("rimage"); if (bin) { try {
-      for await (const file of new Bun.Glob(`${assets}/**/*.{jpg,jpeg}`).scan())
-        await Bun.spawn([bin, "jpeg", file, "--strip", "--quality", "80"], io).exited;
-      for await (const file of new Bun.Glob(`${assets}/**/*.webp`).scan())
-        await Bun.spawn([bin, "webp", file, "--strip", "--quality", "80"], io).exited;
-    } catch {} }
-  }
+      for await (const file of new Bun.Glob(`${assets}/**/*.{jpg,jpeg}`).scan()) {
+        const buf = await sharp(file).jpeg({ quality: 80, mozjpeg: true }).toBuffer();
+        await Bun.write(file, buf);
+      };
+    }
 
-  if (doGIFski) {
-    const bin = await requireBinary("gifski"); if (bin) { try {
-      for await (const file of new Bun.Glob(`${assets}/**/*.gif`).scan()) {
-        const filename = file.split(/[\\/]/).pop()!;
-        const path = `${tmp}/${filename}`;
-        await Bun.spawn([bin, "-o", path, file, "--quality", "80"], io).exited;
-        await fs.rename(path, file);
-      }
-    } catch {} }
-  }
+    if (doGraph) {
+      for await (const file of new Bun.Glob(`${assets}/**/*.webp`).scan()) {
+        const buf = await sharp(file).webp({ quality: 80 }).toBuffer();
+        await Bun.write(file, buf);
+      };
+
+      for await (const file of new Bun.Glob(`${assets}/**/*.svg`).scan()) {
+        const buf = await Bun.file(file).text();
+        await Bun.write(file, optimise(buf));
+      };
+    }
+
+    if (doAnimate) {
+      for await (const file of new Bun.Glob(`${assets}/**/*.{gif,apng}`).scan()) {
+        const buf = await sharp(file, { animated: true }).gif({ effort: 7 }).toBuffer();
+        await Bun.write(file, buf);
+      };
+    }
+  } catch {}
 
   const ffmpeg = await requireBinary("ffmpeg");
 
@@ -194,11 +209,15 @@ try {
   }
 
   try {
+    await generateRouteTypes(cwd);
     await newSitemap(config, join(cwd, "dist/public"), routes);
     await newRobots(config, join(cwd, "dist/public"));
-    console.log(green("✔ sitemap.xml & robots.txt generated"));
+    await newRSS(config, join(cwd, "dist/public"), routes);
+    await newPWA(config, join(cwd, "dist/public"));
+
+    console.log(green("✔ Types and metadata files has generated"));
   } catch (err) {
-    console.warn("⚠️ SEO file generation failed:", err);
+    console.warn("⚠️ Types and metadata files generation failed:", err);
   }
 
   const elapsedMs = (Bun.nanoseconds() - start) / 1_000_000;

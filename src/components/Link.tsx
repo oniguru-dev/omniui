@@ -1,4 +1,6 @@
 import { Link as WouterLink } from "wouter-preact";
+import { pages } from "virtual:routes";
+
 const prefetched = new Set<string>();
 
 export function Link({
@@ -9,8 +11,9 @@ export function Link({
     if (prefetch && typeof href === "string"
       && href.startsWith("/") && !prefetched.has(href)
     ) {
-      prefetched.add(href);
-      fetch(href, { method: "HEAD" }).catch(() => {});
+      const loader = (pages as Record<string,
+        (() => Promise<any>) | undefined>)[href];
+      loader?.().catch(() => {});
     }
 
     onMouseEnter?.(e);
