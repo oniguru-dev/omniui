@@ -179,8 +179,13 @@ export async function main() {
 
   let opts;
 
+  const isProd = config.development === false || BUNDLE;
+  const getDirectory = (dir: string) => isProd
+    && existsSync(join(ROOT, 'dist', dir))
+    ? join(ROOT, 'dist', dir) : join(ROOT, dir);
+
   opts = {
-    assets: join(ROOT, 'public'), prefix: '', maxAge: 31536000,
+    assets: getDirectory('public'), prefix: '', maxAge: 31536000,
     directive: 'must-revalidate', alwaysStatic: true
   } as const;
 
@@ -190,8 +195,8 @@ export async function main() {
   );
 
   opts = {
-    assets: join(ROOT, 'app'), prefix: '**',
-    indexHTML: true, bunFullstack: true
+    assets: getDirectory('app'), prefix: '**',
+    indexHTML: true, bunFullstack: !isProd
   } as const;
 
   app.use(!BUNDLE
@@ -307,9 +312,9 @@ async function startServer() {
   };
 
   const { app, config } = await main();
-  const port = config.port ?? 8080;
   const host = config.hostname ?? (!BUNDLE ? 'localhost'
     : (config.local ? '127.0.0.1' : '0.0.0.0'));
+  const port = config.port ?? 8080;
 
   session = app.listen({ port, hostname: host });
   localUrl = `http://localhost:${port}`;

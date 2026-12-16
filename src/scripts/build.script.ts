@@ -77,7 +77,11 @@ try {
     entrypoints: [join(cwd, 'app/index.html')], outdir: join(cwd, 'dist/app'),
     splitting: true, minify: { whitespace: true, syntax: true },
     target: 'browser', format: 'esm', plugins: [unocss, router, directives, rsc],
-    loader: { '.wasm': 'file' },
+
+    loader: { '.wasm': 'file' }, external: [
+      '/manifest.webmanifest', './manifest.webmanifest',
+      '/assets/apple-touch-icon.png', './apple-touch-icon.png'
+    ],
   })
 
   if (!client.success) {

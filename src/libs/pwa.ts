@@ -67,4 +67,23 @@ self.addEventListener("fetch", (e) => {
 
   await writeFile(join(output, "manifest.webmanifest"), JSON.stringify(manifest, null, 2), "utf-8");
   await writeFile(join(output, "sw.js"), serviceWorker, "utf-8");
+
+  // inject html
+
+  const inject = join(output, "..", "app", "index.html");
+
+  if (existsSync(inject)) {
+    let html = await Bun.file(inject).text();
+
+    if (existsSync(join(assets, "apple-touch-icon.png"))) html = html.replace(
+      /<link\s+rel=["']apple-touch-icon["'][^>]*>/i,
+      '<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />'
+    );
+
+    if (!html.includes("manifest.webmanifest")) html = html.replace("</head>",
+      '  <link rel="manifest" href="/manifest.webmanifest" />\n  </head>'
+    );
+
+    await writeFile(inject, html, "utf-8");
+  }
 }

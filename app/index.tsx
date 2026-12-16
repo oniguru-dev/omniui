@@ -106,9 +106,12 @@ const tree = (
   </Router></ErrorBoundary>
 );
 
-// hydration
+// hydration & render
 if (root.hasChildNodes()) hydrate(tree, root);
 else render(tree, root);
 
-// hot-reload
+// hot-reload & service worker
 if (import.meta.hot) import.meta.hot.accept();
+else if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
