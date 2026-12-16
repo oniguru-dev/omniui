@@ -9,6 +9,27 @@ import { join } from "path";
 import { getConfig } from "../libs/config";
 import { projectRoot } from "../libs/paths";
 
+export function fileToRoute(file: string, strictCase = false): string {
+  let route = "/" + file.replace(/\\/g, "/");
+  if (!strictCase) route = route.toLowerCase();
+
+  route = route.replace(/\/?(page|layout|_static\/[^/]+)\.(ts|tsx)$/i, "");
+  // Route groups like /(auth)/login -> /login
+  route = route.replace(/\/\([^)]+\)/g, "");
+  if (route === "") route = "/";
+
+  // Catch-all [...slug] -> :slug* and dynamic [slug] -> :slug
+  route = route.replace(/\[\.\.\.([^\]]+)\]/g, (_match, param) => `:${param}*`);
+  route = route.replace(/\[([^\]]+)\]/g, (_match, param) => `:${param}`);
+  return route;
+}
+
+function getPriority(route: string): number {
+  if (route.includes("*")) return 2;
+  if (route.includes(":")) return 1;
+  return 0;
+}
+
 export const plugin: BunPlugin = {
   name: "virtual-routes", async setup(build) {
     build.onResolve({ filter: /^virtual:routes$/ }, (args) => {
@@ -21,7 +42,8 @@ export const plugin: BunPlugin = {
 
       const pageGlob = new Glob("**/page.{ts,tsx}");
       const layoutGlob = new Glob("**/layout.{ts,tsx}");
-      const imports: string[] = []; const layouts: string[] = [];
+      const pageEntries: Array<{ route: string; path: string }> = [];
+      const layoutEntries: Array<{ route: string; path: string }> = [];
 
       // Scan page files
       for await (const file of pageGlob.scan({
@@ -30,18 +52,13 @@ export const plugin: BunPlugin = {
         const segments = file.replace(/\\/g, '/').split('/');
         if (segments.slice(0, -1).some(s => s.startsWith('_'))) continue;
 
-        let route = "/" + file.replace(/\\/g, "/");
-        if (!strictCase) route = route.toLowerCase();
-        route = route.replace(/\/?page\.(ts|tsx)$/, "");
-        if (route === "") route = "/";
-
-        route = route.replace(/\[([^\]]+)\]/g,
-          (_match, path) => `:${path}`
-        );
-
+        const route = fileToRoute(file, strictCase);
         const path = join(root, "app", file).replace(/\\/g, "/");
-        imports.push(` "${route}": () => import("${path}")`);
+        pageEntries.push({ route, path });
       }
+
+      pageEntries.sort((a, b) => getPriority(a.route) - getPriority(b.route) || b.route.length - a.route.length);
+      const imports = pageEntries.map(({ route, path }) => ` "${route}": () => import("${path}")`);
 
       // Scan layout files
       for await (const file of layoutGlob.scan({
@@ -50,13 +67,24 @@ export const plugin: BunPlugin = {
         const segments = file.replace(/\\/g, '/').split('/');
         if (segments.slice(0, -1).some(s => s.startsWith('_'))) continue;
 
-        let route = "/" + file.replace(/\\/g, "/");
-        if (!strictCase) route = route.toLowerCase();
-        route = route.replace(/\/?layout\.(ts|tsx)$/, "");
-        if (route === "") route = "/";
-
+        const route = fileToRoute(file, strictCase);
         const path = join(root, "app", file).replace(/\\/g, "/");
-        layouts.push(` "${route}": () => import("${path}")`);
+        layoutEntries.push({ route, path });
+      }
+
+      const layouts = layoutEntries.map(
+        ({ route, path }) =>
+        ` "${route}": () => import("${path}")`
+      );
+
+      const statics: string[] = [];
+
+      for await (const file of new Glob("**/_static/*.{ts,tsx}")
+        .scan({ cwd: join(root, "app"), onlyFiles: true })
+      ) {
+        const route = fileToRoute(file, strictCase);
+        const path = join(root, "app", file).replace(/\\/g, "/");
+        statics.push(` "${route}": () => import("${path}")`);
       }
 
       const func = strictCase ? `
@@ -74,6 +102,10 @@ ${imports.join(",\n")}
 
 export const layouts = {
 ${layouts.join(",\n")}
+};
+
+export const statics = {
+${statics.join(",\n")}
 };${func}
       `.trim();
 

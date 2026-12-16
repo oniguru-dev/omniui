@@ -69,11 +69,13 @@ try {
     entrypoints: [join(cwd, 'app/index.html')], outdir: join(cwd, 'dist/app'),
     splitting: true, minify: { whitespace: true, syntax: true },
     target: 'browser', format: 'esm', plugins: [unocss, router, directives, rsc],
+    loader: { '.wasm': 'file' },
   })
 
-  if (!client.success) throw new AggregateError(
-    client.logs, "❌ Client-side build failed"
-  );
+  if (!client.success) {
+    for (const log of client.logs) console.error(log);
+    throw new Error("❌ Client-side build failed");
+  }
 
   console.log(yellow("⚡ Building backend... [2/2]"));
 
@@ -85,9 +87,10 @@ try {
     define: { "__bundle__": "true", "__version__": JSON.stringify(pkg.version), },
   })
 
-  if (!server.success) throw new AggregateError(
-    server.logs, "❌ Server-side build failed"
-  );
+  if (!server.success) {
+    for (const log of server.logs) console.error(log);
+    throw new Error("❌ Server-side build failed");
+  }
 
   console.log("📂 Copying static assets...");
 

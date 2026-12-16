@@ -7,7 +7,7 @@ import 'virtual:uno.css';
 import './theme.css';
 import { pages, layouts, route } from 'virtual:routes';
 
-import { render } from "preact";
+import { render, hydrate } from "preact";
 import { Suspense, lazy, useLayoutEffect } from "preact/compat";
 import { Router, Route, Switch, useLocation as useWouterLocation } from 'wouter-preact';
 
@@ -79,7 +79,9 @@ function LayoutRenderer({ children }: { children: any }) {
 
 // Router
 
-render(
+const root = document.getElementById("root")!;
+
+const tree = (
   <ErrorBoundary fallback={(error: Error, dismiss: () => void) =>
     <Fault error={error} dismiss={dismiss} />
   }><Router><AlwaysOnTop />
@@ -101,9 +103,12 @@ render(
         </LayoutRenderer>
       </Suspense>
     </PageLoader>
-  </Router></ErrorBoundary>,
-  document.getElementById("root")!
+  </Router></ErrorBoundary>
 );
 
-if (import.meta.hot)
-  import.meta.hot.accept();
+// hydration
+if (root.hasChildNodes()) hydrate(tree, root);
+else render(tree, root);
+
+// hot-reload
+if (import.meta.hot) import.meta.hot.accept();

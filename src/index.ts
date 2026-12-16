@@ -10,6 +10,9 @@ export { I18nProvider } from './components/I18nProvider';
 export { useI18n, useTranslation } from './components/I18n';
 export { PageLoader, PageLoaderSignal, usePageLoader, type PageLoaderProps } from './components/PageLoader';
 export { Theme } from './components/Theme';
+export { Image, type ImageProps } from './components/Image';
+export { Link } from './components/Link';
+export { useLoaderData } from './components/useLoaderData';
 
 // Public Components
 export { LiquidGlass, type LiquidGlassProps } from '../public/components/LiquidGlass';

@@ -8,10 +8,12 @@ import { staticPlugin } from '@elysiajs/static';
 import { rateLimit } from 'elysia-rate-limit';
 
 import { join } from 'node:path';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { networkInterfaces } from 'os';
 import { pkgRoot, projectRoot } from './libs/paths';
 import { getConfig } from './libs/config';
+import { registerApiRoutes } from './libs/api';
+import { renderPageToHtml } from './libs/ssr';
 
 function getIp(req: any): string {
   return req.headers?.get?.('x-forwarded-for')?.split(',')[0]?.trim()
@@ -44,8 +46,8 @@ export async function main() {
     serve.development = config.development;
 
   const app = new Elysia({ serve,
-    nativeStaticResponse: true,
-    precompile: true, aot: true,
+    nativeStaticResponse: true, precompile: true, aot: true,
+    strictPath: config.routing?.trailingSlash ?? false,
     seed: { value: 'this.framework' }
   })
 
@@ -57,12 +59,28 @@ export async function main() {
     headers: true, generator: (req) => getIp(req),
   }))
 
-  // XSS-protection & CSP, HSTS
+  // XSS-protection & CSP, HSTS + SSR
 
-  .onAfterHandle(({ set, request }) => { Object.assign(set.headers, {
-    'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'X-XSS-Protection': '1; mode=block', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
-    'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
-  }); })
+  .onAfterHandle(async ({ set, request, responseValue: response }) => {
+    Object.assign(set.headers, {
+      'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'X-XSS-Protection': '1; mode=block', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+      'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    });
+
+    if (response instanceof Response
+      && response.headers.get('content-type')?.includes('text/html')
+    ) {
+      const html = await response.text();
+
+      if (html.includes('<div id="root"></div>')) {
+        const pathname = new URL(request.url).pathname;
+        const ssr = await renderPageToHtml(ROOT, pathname, html);
+        return new Response(ssr, { status: response.status, headers: response.headers });
+      }
+
+      return new Response(html, { status: response.status, headers: response.headers });
+    }
+  })
 
   // Error Boundary
 
@@ -96,6 +114,13 @@ export async function main() {
         return status(403, { error: 'Access denied' });
       if (!functionName || !/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(functionName))
         return status(400, { error: 'Invalid function name' });
+
+      const resolve = join(ROOT, modulePath);
+      const source = readFileSync(resolve, 'utf-8');
+
+      if (!/^\s*['"]use server['"]/.test(source)) {
+        return status(403, { error: 'Module is not a server action' });
+      }
 
       const resolved = join(ROOT, modulePath);
       const root = ROOT;
@@ -146,8 +171,8 @@ export async function main() {
   let opts;
 
   opts = {
-    assets: join(ROOT, 'public'), prefix: '', maxAge: 31536000,
-    directive: 'must-revalidate', alwaysStatic: true
+    assets: join(ROOT, 'public'), prefix: '', maxAge: BUNDLE ? 31536000 : 0,
+    directive: BUNDLE ? 'must-revalidate' : 'no-cache', alwaysStatic: BUNDLE
   } as const;
 
   app.use(!BUNDLE
@@ -165,6 +190,18 @@ export async function main() {
     : staticPlugin(opts)
   );
 
+  const path = join(ROOT, 'app', 'middleware.ts');
+
+  if (existsSync(path)) {
+    const mod = await import(path);
+    const handler = mod.default || mod.middleware;
+
+    if (typeof handler === 'function') {
+      app.onBeforeHandle((ctx) => handler(ctx));
+    }
+  }
+
+  await registerApiRoutes(app, ROOT);
   return { app, config };
 }
 
@@ -237,7 +274,16 @@ function cleanUPnP() {
 }
 
 function shutdown() {
-  if (session) { session.stop(); session = null; }
+  if (process.stdin.isTTY) {
+    try { process.stdin.setRawMode(false); } catch {}
+    process.stdin.pause();
+  }
+
+  if (session) {
+    session.stop(true);
+    session = null;
+  }
+
   cleanUPnP();
 }
 
@@ -253,7 +299,8 @@ async function startServer() {
 
   const { app, config } = await main();
   const port = config.port ?? 8080;
-  const host = config.hostname ?? (config.local ? '127.0.0.1' : '0.0.0.0');
+  const host = config.hostname ?? (!BUNDLE ? 'localhost'
+    : (config.local ? '127.0.0.1' : '0.0.0.0'));
 
   session = app.listen({ port, hostname: host });
   localUrl = `http://localhost:${port}`;
