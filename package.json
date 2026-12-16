@@ -1,6 +1,6 @@
 {
   "name": "@omnixui/omniui",
-  "version": "1.1.15",
+  "version": "1.1.16-pre.1",
   "description": "Lightweight UI framework for Bun with file routing, server components, and UnoCSS",
   "module": "src/index.ts",
   "type": "module",
@@ -15,10 +15,8 @@
   },
   "files": [
     "src/",
-    "public/",
     "template/",
     "types.d.ts",
-    "bunfig.toml",
     "README.md"
   ],
   "scripts": {

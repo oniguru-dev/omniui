@@ -22,3 +22,4 @@ sessions
 .claude
 docs
 .backup
+template/bun.lock
