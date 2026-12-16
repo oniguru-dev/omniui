@@ -179,7 +179,7 @@ show({ variant: 'success', title: 'Done', description: 'Saved!', time: 3000 });
 ## Import Aliases
 
 - `@/` → `app/` AND `public/` (e.g., `@/components/Alert` resolves to `public/components/Alert.tsx`)
-- `#/` → project root
+- `~/` → project root
 - `virtual:uno.css` → UnoCSS (auto-injected in dev, bundled in build)
 - `virtual:routes` → auto-generated route map (`pages` + `layouts` objects)
 - Relative `./server` → your `app/server.ts` (RSC functions)
