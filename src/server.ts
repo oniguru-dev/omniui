@@ -6,12 +6,14 @@
 import { Elysia } from 'elysia';
 import { staticPlugin } from '@elysiajs/static';
 import { rateLimit } from 'elysia-rate-limit';
+import { dim, red, yellow } from 'colorette';
 
 import { join } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import { networkInterfaces } from 'os';
 import { pkgRoot, projectRoot } from './libs/paths';
 import { getConfig } from './libs/config';
+import { fileToRoute } from './plugins/router.plugin';
 import { registerApiRoutes } from './libs/api';
 import { renderPageToHtml } from './libs/ssr';
 
@@ -86,7 +88,9 @@ export async function main() {
 
   .onError(async ({ code, error, set, request }) => {
     if (code === 'NOT_FOUND' && !BUNDLE) {
-      const pathname = decodeURIComponent(new URL(request.url).pathname);
+      const pathname = decodeURIComponent(
+        new URL(request.url).pathname
+      );
 
       if (!pathname.includes('..')) {
         const file = Bun.file(join(ROOT, 'public', pathname));
@@ -150,10 +154,36 @@ export async function main() {
       return { result };
     } catch (err: any) {
       if (!BUNDLE) console.error('[RSC] Error:', err);
-
       return status(500, { error: 'Internal server error' });
     }
   })
+
+  const getDirectory = (dir: string) => BUNDLE
+    && existsSync(join(ROOT, 'dist', dir))
+    ? join(ROOT, 'dist', dir) : join(ROOT, dir);
+
+  const source = getDirectory('app');
+  const isSource = source === join(ROOT, 'app');
+
+  if (!isSource) {
+    const file = join(source, 'index.html');
+    const html = () => new Response(Bun.file(file), {
+      headers: { 'content-type': 'text/html; charset=utf-8' }
+    });
+
+    app.get('/', html);
+    const pages = join(ROOT, 'app');
+
+    if (existsSync(pages)) {
+      for await (const file of new Bun.Glob('**/page.{ts,tsx}')
+        .scan({ cwd: pages, onlyFiles: true })
+      ) {
+        const segments = file.replace(/\\/g, '/').split('/');
+        if (segments.slice(0, -1).some(s => s.startsWith('_'))) continue;
+        app.get(fileToRoute(file, config.routing?.strictCase ?? false), html);
+      }
+    }
+  }
 
   // middleware
 
@@ -179,11 +209,6 @@ export async function main() {
 
   let opts;
 
-  const isProd = config.development === false || BUNDLE;
-  const getDirectory = (dir: string) => isProd
-    && existsSync(join(ROOT, 'dist', dir))
-    ? join(ROOT, 'dist', dir) : join(ROOT, dir);
-
   opts = {
     assets: getDirectory('public'), prefix: '', maxAge: 31536000,
     directive: 'must-revalidate', alwaysStatic: true
@@ -195,8 +220,8 @@ export async function main() {
   );
 
   opts = {
-    assets: getDirectory('app'), prefix: '**',
-    indexHTML: true, bunFullstack: !isProd
+    assets: source, prefix: isSource ? '**' : '',
+    indexHTML: true, bunFullstack: isSource
   } as const;
 
   app.use(!BUNDLE
@@ -209,10 +234,8 @@ export async function main() {
   if (existsSync(path)) {
     const mod = await import(path);
     const handler = mod.default || mod.middleware;
-
-    if (typeof handler === 'function') {
-      app.onBeforeHandle((ctx) => handler(ctx));
-    }
+    if (typeof handler === 'function')
+    app.onBeforeHandle((ctx) => handler(ctx));
   }
 
   await registerApiRoutes(app, ROOT);
@@ -242,37 +265,32 @@ function openBrowser(url: string) {
   try { Bun.spawn([cmd, url]); } catch {}
 }
 
-
 function clearConsole() {
   process.stdout.write('\x1Bc');
 }
 
-const ACCENT = '\x1b[38;2;128;64;255m';
-const DIM = '\x1b[2m'; const R = '\x1b[0m';
-
-const RED = '\x1b[38;2;255;100;100m';
-const YELLOW = '\x1b[38;2;255;200;60m';
-const GREEN = '\x1b[38;2;120;200;255m';
+const accent = '\x1b[38;2;128;64;255m';
+const reset = '\x1b[0m';
 
 function printBanner(local: string, network: string | null) {
   console.log(`
-  ${ACCENT}  Omni UI${R} ${DIM}v${VERSION}${R}
+  ${accent}  Omni UI${reset} ${dim(`v${VERSION}`)}
 
-  ${ACCENT}  →${R} Local:   ${ACCENT}${local}${R}${network ? `\n  ${ACCENT}  →${R} Network: ${ACCENT}${network}${R}` : ''}
-  ${DIM}  press h to show help${R}
+  ${accent}  →${reset} Local:   ${accent}${local}${reset}${network ? `\n  ${accent}  →${reset} Network: ${accent}${network}${reset}` : ''}
+  ${dim('  press h to show help')}
   `);
 }
 
 function printHelp() {
   console.log(`
-  ${DIM}  Shortcuts${R}
+  ${dim('  Shortcuts')}
 
-  ${ACCENT}  r${R}  restart server
-  ${ACCENT}  u${R}  show server url
-  ${ACCENT}  o${R}  open in browser
-  ${ACCENT}  c${R}  clear console
-  ${ACCENT}  h${R}  show this help
-  ${ACCENT}  q${R}  quit server
+  ${accent}  r${reset}  restart server
+  ${accent}  u${reset}  show server url
+  ${accent}  o${reset}  open in browser
+  ${accent}  c${reset}  clear console
+  ${accent}  h${reset}  show this help
+  ${accent}  q${reset}  quit server
   `);
 }
 
@@ -312,7 +330,7 @@ async function startServer() {
   };
 
   const { app, config } = await main();
-  const host = config.hostname ?? (!BUNDLE ? 'localhost'
+  const host = config.hostname ?? (!BUNDLE ? '127.0.0.1'
     : (config.local ? '127.0.0.1' : '0.0.0.0'));
   const port = config.port ?? 8080;
 
@@ -358,16 +376,16 @@ startServer().then(() => {
   process.stdin.setRawMode?.(true); process.stdin.resume(); // raw mode
   process.stdin.setEncoding('utf-8'); process.stdin.on('data', (key: string) => {
     if (key === '\x03') {
-      console.log(`\n  ${RED}✕${R}  Exiting server...\n`);
+      console.log(`\n  ${red('✕')}  Exiting server...\n`);
       shutdown(); process.exit(0);
     }
 
     switch (key) {
       case 'r':
-        console.log(`\n  ${YELLOW}↻${R}  Restarting server...\n`);
+        console.log(`\n  ${yellow('↻')}  Restarting server...\n`);
         startServer(); break; // restart server
       case 'u':
-        console.log(`\n  ${ACCENT}→${R}  ${localUrl}${networkUrl ? `\n  ${ACCENT}→${R}  ${networkUrl}` : ''}\n`);
+        console.log(`\n  ${accent}→${reset}  ${localUrl}${networkUrl ? `\n  ${accent}→${reset}  ${networkUrl}` : ''}\n`);
         break; // show server url
       case 'o':
         openBrowser(localUrl); break; // open in browser
@@ -376,7 +394,7 @@ startServer().then(() => {
       case 'h':
         printHelp(); break; // show help
       case 'q':
-        console.log(`\n  ${RED}✕${R}  Exiting server...\n`);
+        console.log(`\n  ${red('✕')}  Exiting server...\n`);
         shutdown(); process.exit(0); break;
     }
   });
