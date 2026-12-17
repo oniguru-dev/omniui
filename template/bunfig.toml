@@ -19,7 +19,7 @@ jsxFragment = "Fragment"
 
 [serve.static]
 plugins = [
-  "@omnixui/omniui/plugins",
+  "@omnixui/omniui/plugin",
 ]
 
 [target]

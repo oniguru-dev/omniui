@@ -165,6 +165,19 @@ export async function main() {
   const source = getDirectory('app');
   const isSource = source === join(ROOT, 'app');
 
+  const required = isSource
+    ? ['index.html', 'index.css', 'index.tsx']
+    : ['index.html'];
+
+  const missing = required.filter(file =>
+    !existsSync(join(source, file))
+  );
+
+  if (missing.length > 0) {
+    console.error(`\n  ${red('✕')}  Missing required files in ${isSource ? 'app' : 'dist/app'}: ${missing.join(', ')}\n`);
+    process.exit(1);
+  }
+
   if (!isSource) {
     const file = join(source, 'index.html');
     const html = () => new Response(Bun.file(file), {
@@ -207,19 +220,21 @@ export async function main() {
 
   // routes
 
-  let opts;
+  const assets = getDirectory('public');
 
-  opts = {
-    assets: getDirectory('public'), prefix: '', maxAge: 31536000,
-    directive: 'must-revalidate', alwaysStatic: true
-  } as const;
+  if (existsSync(assets)) {
+    const opts = {
+      assets, prefix: '', maxAge: 31536000,
+      directive: 'must-revalidate', alwaysStatic: true
+    } as const;
 
-  app.use(!BUNDLE
-    ? await staticPlugin(opts)
-    : staticPlugin(opts)
-  );
+    app.use(!BUNDLE
+      ? await staticPlugin(opts)
+      : staticPlugin(opts)
+    );
+  }
 
-  opts = {
+  const opts = {
     assets: source, prefix: isSource ? '**' : '',
     indexHTML: true, bunFullstack: isSource
   } as const;
