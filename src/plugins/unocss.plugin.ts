@@ -7,6 +7,7 @@ import type { BunPlugin } from 'bun';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { transform } from 'lightningcss';
+import MagicString from 'magic-string';
 import { createGenerator } from '@unocss/core';
 import { projectRoot } from '../libs/paths';
 
@@ -27,6 +28,32 @@ const root = projectRoot();
 const config = await getConfig();
 const generator = await createGenerator(config);
 
+async function applyTransformers(code: string, id: string) {
+  const transformers = generator.config.transformers ?? [];
+  if (!transformers.length) return code;
+
+  let result = code;
+
+  for (const enforce of ['pre', 'default', 'post'] as const) {
+    for (const transformer of transformers) {
+      if ((transformer.enforce ?? 'default') !== enforce) continue;
+      if (transformer.idFilter && !transformer.idFilter(id)) continue;
+
+      const filter = (transformer as {
+        codeFilter?: (code: string, id: string) => boolean
+      }).codeFilter;
+
+      if (filter && !filter(result, id)) continue;
+
+      const e = new MagicString(result);
+      await transformer.transform(e, id, { uno: generator } as never);
+      if (e.hasChanged()) result = e.toString();
+    }
+  }
+
+  return result;
+}
+
 async function compile(): Promise<{
   css: string; files: string[]
 }> {
@@ -41,7 +68,8 @@ async function compile(): Promise<{
   for (const glob of globs) {
     for await (const file of glob.scan({ cwd: root })) {
       const path = join(root, file); files.push(path);
-      sources += await Bun.file(path).text() + '\n';
+      const code = await Bun.file(path).text();
+      sources += await applyTransformers(code, path) + '\n';
     }
   }
 

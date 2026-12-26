@@ -166,7 +166,7 @@ export async function main() {
   const isSource = source === join(ROOT, 'app');
 
   const required = isSource
-    ? ['index.html', 'index.css', 'index.tsx']
+    ? ['index.html', 'index.tsx']
     : ['index.html'];
 
   const missing = required.filter(file =>
