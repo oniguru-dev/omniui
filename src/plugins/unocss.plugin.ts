@@ -28,7 +28,7 @@ const root = projectRoot();
 const config = await getConfig();
 const generator = await createGenerator(config);
 
-async function applyTransformers(code: string, id: string) {
+export async function applyTransformers(code: string, id: string) {
   const transformers = generator.config.transformers ?? [];
   if (!transformers.length) return code;
 
@@ -134,10 +134,11 @@ if (typeof document !== 'undefined') {
 
     isDev && build.onLoad({ filter: /\.(tsx|jsx)$/ }, async (args) => {
       const content = await Bun.file(args.path).text();
+      const transformed = await applyTransformers(content, args.path);
       const nocache = `\nimport "virtual:uno.css";`;
 
       return {
-        contents: content + nocache, loader: args.path
+        contents: transformed + nocache, loader: args.path
           .endsWith('.tsx') ? 'tsx' : 'jsx' // no-cache
       };
     });

@@ -44,8 +44,9 @@ export async function main() {
     routes: { "/api": false, "/api/*": false }
   };
 
-  if (typeof config.development === 'boolean')
-    serve.development = config.development;
+  serve.development =
+    typeof config.development === 'boolean'
+    ? config.development : !BUNDLE;
 
   const app = new Elysia({ serve,
     nativeStaticResponse: true, precompile: true, aot: true,

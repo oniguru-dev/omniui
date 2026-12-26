@@ -4,9 +4,21 @@
  */
 
 import type { BunPlugin } from "bun";
+import { applyTransformers } from "./unocss.plugin";
+import { projectRoot } from "../libs/paths";
 
 const USE_SERVER = "'use server'";
 const USE_CLIENT = "'use client'";
+
+// project file
+
+const root = projectRoot().replace(/\\/g, '/');
+
+function isProjectFile(path: string) {
+  const dat = path.replace(/\\/g, '/');
+  return dat.startsWith(root + '/')
+  && !dat.includes('/node_modules/');
+}
 
 async function getDirective(filePath: string): Promise<'server' | 'client' | null> {
   try {
@@ -62,7 +74,10 @@ export const plugin: BunPlugin = {
         return { contents: generateProxy(args.path, exports), loader: "js" };
       }
 
-      return { contents: content, loader };
+      const transformed = isProjectFile(args.path)
+        ? await applyTransformers(content, args.path)
+        : content;
+      return { contents: transformed, loader };
     });
   }
 };
